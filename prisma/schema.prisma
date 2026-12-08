@@ -1,0 +1,376 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum VehicleCategory {
+  CAR
+  MOTORCYCLE
+  SCOOTER
+  PICKUP
+  VAN
+  OTHER
+}
+
+enum BodyStyle {
+  SEDAN
+  HATCHBACK
+  SUV
+  CROSSOVER
+  COUPE
+  CONVERTIBLE
+  WAGON
+  MPV
+  OTHER
+}
+
+enum FuelType {
+  PETROL
+  OCTANE
+  DIESEL
+  CNG
+  LPG
+  ELECTRIC
+  HYBRID
+  OTHER
+}
+
+enum Transmission {
+  MANUAL
+  AUTOMATIC
+  CVT
+  DCT
+  AMT
+  OTHER
+}
+
+enum DistanceUnit {
+  KM
+  MI
+}
+
+enum FuelEconomyUnit {
+  KM_PER_LITRE
+  LITRES_PER_100KM
+}
+
+enum DashboardRange {
+  THIS_MONTH
+  LAST_MONTH
+  LAST_3_MONTHS
+  LAST_6_MONTHS
+  THIS_YEAR
+  LAST_YEAR
+  ALL_TIME
+}
+
+enum ExpenseGroup {
+  FUEL
+  MAINTENANCE
+  PARTS
+  REPAIRS
+  RUNNING_COSTS
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BKASH
+  NAGAD
+  BANK_TRANSFER
+  MOBILE_WALLET
+  OTHER
+}
+
+enum FuelUnit {
+  LITRE
+  KWH
+  GALLON
+  KG
+  CUBIC_METRE
+}
+
+enum FillType {
+  FULL
+  PARTIAL
+  UNKNOWN
+}
+
+enum MaintenanceType {
+  ROUTINE_SERVICE
+  OIL_CHANGE
+  TIRE_ROTATION
+  TIRE_REPLACEMENT
+  BATTERY_REPLACEMENT
+  BRAKE_SERVICE
+  ENGINE_REPAIR
+  TRANSMISSION_REPAIR
+  INSPECTION
+  OTHER
+}
+
+enum OdometerEntryKind {
+  MANUAL
+  CORRECTION
+}
+
+model Vehicle {
+  id                     String          @id @default(cuid())
+  name                   String
+  manufacturer           String
+  model                  String
+  variant                String?
+  category               VehicleCategory
+  bodyStyle              BodyStyle?
+  modelYear              Int?
+  registrationNumber     String?         @unique
+  registrationDate       DateTime?
+  purchaseDate           DateTime?
+  purchasePriceMinor     BigInt?
+  purchaseOdometerKm     Float?
+  currentOdometerKm      Float           @default(0)
+  odometerUnit           DistanceUnit    @default(KM)
+  fuelType               FuelType
+  engineCapacityCc       Int?
+  batteryCapacityKwh     Float?
+  transmission           Transmission?
+  color                  String?
+  vin                    String?         @unique
+  engineNumber           String?
+  insuranceExpiryDate    DateTime?
+  registrationExpiryDate DateTime?
+  photoPath              String?
+  notes                  String?
+  isArchived             Boolean         @default(false)
+  archivedAt             DateTime?
+  isDemo                 Boolean         @default(false)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  expenses               Expense[]
+  schedules              MaintenanceSchedule[]
+  componentReplacements  ComponentReplacement[]
+  odometerEntries        OdometerEntry[]
+  defaultForSettings     AppSettings[]   @relation("DefaultVehicle")
+
+  @@index([isArchived])
+  @@index([isDemo])
+  @@index([name])
+}
+
+model ExpenseCategory {
+  id           String               @id @default(cuid())
+  name         String
+  slug         String               @unique
+  group        ExpenseGroup
+  isSystem     Boolean              @default(false)
+  isArchived   Boolean              @default(false)
+  sortOrder    Int                  @default(0)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  expenses      Expense[]
+  subcategories ExpenseSubcategory[]
+
+  @@index([group])
+  @@index([isArchived])
+}
+
+model ExpenseSubcategory {
+  id         String          @id @default(cuid())
+  categoryId String
+  category   ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name       String
+  slug       String
+  isSystem   Boolean         @default(false)
+  isArchived Boolean         @default(false)
+  sortOrder  Int             @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  expenses Expense[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
+
+model Expense {
+  id             String              @id @default(cuid())
+  vehicleId      String
+  vehicle        Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  categoryId     String
+  category       ExpenseCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategoryId  String?
+  subcategory    ExpenseSubcategory? @relation(fields: [subcategoryId], references: [id], onDelete: Restrict)
+  occurredOn     DateTime
+  amountMinor    BigInt
+  currency       String              @default("BDT")
+  description    String?
+  odometerKm     Float?
+  quantity       Float?
+  unitPriceMinor BigInt?
+  vendor         String?
+  paymentMethod  PaymentMethod?
+  notes          String?
+  tags           String?
+  isRecurring    Boolean             @default(false)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  fuelRecord             FuelRecord?
+  maintenanceRecord      MaintenanceRecord?
+  componentReplacements  ComponentReplacement[]
+  attachments            Attachment[]
+
+  @@index([vehicleId, occurredOn])
+  @@index([categoryId, occurredOn])
+  @@index([occurredOn])
+  @@index([vehicleId, categoryId, occurredOn])
+}
+
+model FuelRecord {
+  id             String   @id @default(cuid())
+  expenseId      String   @unique
+  expense        Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  fuelType       FuelType
+  quantity       Float
+  unit           FuelUnit @default(LITRE)
+  unitPriceMinor BigInt?
+  fillType       FillType @default(UNKNOWN)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model MaintenanceRecord {
+  id                    String               @id @default(cuid())
+  expenseId             String               @unique
+  expense               Expense              @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  serviceType           MaintenanceType
+  technician            String?
+  partsReplaced         String?
+  warrantyUntil         DateTime?
+  warrantyNotes         String?
+  nextServiceDate       DateTime?
+  nextServiceOdometerKm Float?
+  scheduleId            String?
+  schedule              MaintenanceSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  componentReplacements ComponentReplacement[]
+
+  @@index([scheduleId])
+}
+
+model MaintenanceSchedule {
+  id                    String           @id @default(cuid())
+  vehicleId             String
+  vehicle               Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  name                  String
+  serviceType           MaintenanceType
+  intervalKm            Int?
+  intervalMonths        Int?
+  lastServiceDate       DateTime?
+  lastServiceOdometerKm Float?
+  nextDueDate           DateTime?
+  nextDueOdometerKm     Float?
+  isActive              Boolean          @default(true)
+  notes                 String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  records MaintenanceRecord[]
+
+  @@index([vehicleId, isActive])
+}
+
+model Component {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  isSystem  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  replacements ComponentReplacement[]
+}
+
+model ComponentReplacement {
+  id                     String              @id @default(cuid())
+  vehicleId              String
+  vehicle                Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  componentId            String
+  component              Component           @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  expenseId              String?
+  expense                Expense?            @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  maintenanceRecordId    String?
+  maintenanceRecord      MaintenanceRecord?  @relation(fields: [maintenanceRecordId], references: [id], onDelete: SetNull)
+  replacedOn             DateTime
+  odometerKm             Float
+  brand                  String?
+  modelSpec              String?
+  warrantyExpiresOn      DateTime?
+  expectedIntervalKm     Int?
+  expectedIntervalMonths Int?
+  notes                  String?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  @@index([vehicleId, componentId, replacedOn])
+  @@index([expenseId])
+  @@index([maintenanceRecordId])
+}
+
+model OdometerEntry {
+  id         String            @id @default(cuid())
+  vehicleId  String
+  vehicle    Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  recordedOn DateTime
+  readingKm  Float
+  kind       OdometerEntryKind @default(MANUAL)
+  previousKm Float?
+  note       String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([vehicleId, recordedOn])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  expenseId    String
+  expense      Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  storageKey   String   @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
+
+  @@index([expenseId])
+}
+
+model AppSettings {
+  id                    Int             @id @default(1)
+  ownerName             String?
+  baseCurrency          String          @default("BDT")
+  dateFormat            String          @default("dd MMM yyyy")
+  distanceUnit          DistanceUnit    @default(KM)
+  fuelEconomyUnit       FuelEconomyUnit @default(KM_PER_LITRE)
+  defaultDashboardRange DashboardRange  @default(LAST_6_MONTHS)
+  reminderLeadDays      Int             @default(14)
+  reminderLeadKm        Int             @default(500)
+  defaultVehicleId      String?
+  defaultVehicle        Vehicle?        @relation("DefaultVehicle", fields: [defaultVehicleId], references: [id], onDelete: SetNull)
+  demoSeededAt          DateTime?
+  lastBackupAt          DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@index([defaultVehicleId])
+}
